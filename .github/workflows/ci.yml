@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  # A new Git version can break the tool without any change here.
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install a current Git if the one of the runner is older than 2.54
+        run: |
+          if ! git version | awk '{ split($3, v, "."); exit !(v[1] > 2 || (v[1] == 2 && v[2] >= 54)) }'; then
+            case "$RUNNER_OS" in
+              Linux)
+                sudo add-apt-repository -y ppa:git-core/ppa
+                sudo apt-get update
+                sudo apt-get install -y git
+                ;;
+              macOS) brew update && brew install git ;;
+              Windows) choco upgrade git -y ;;
+            esac
+            hash -r
+          fi
+          git version
+
+      - name: Test
+        run: sh tests/test.sh
+
+      - name: Test the release script
+        run: sh tests/test-bump-version.sh
